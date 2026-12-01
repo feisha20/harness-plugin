@@ -5,12 +5,13 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SNAPSHOT_FILE = fileURLToPath(new URL('./.local/snapshot.json', import.meta.url));
+export const SNAPSHOT_VERSION = 2;
 
 function loadPersistentSnapshot() {
   try {
     const raw = readFileSync(SNAPSHOT_FILE, 'utf8');
     const data = JSON.parse(raw);
-    if (data && typeof data === 'object' && data.value && data.key) return data;
+    if (data && typeof data === 'object' && data.value && data.key && data.value.schemaVersion === SNAPSHOT_VERSION) return data;
   } catch (e) {
     if (e.code !== 'ENOENT') console.warn('持久化快照读取失败:', e.message);
   }
@@ -93,7 +94,7 @@ export async function collectGlobal(reader = read, now = Date.now(), ignoredSpri
   const open=bugs.filter(b=>b.status!=='closed');
   const delayed=s=>/^\d{4}-\d{2}-\d{2}$/.test(s.end)&&s.end!=='0000-00-00'&&s.end<today;
   sprints.sort((a,b)=>Number(delayed(b))-Number(delayed(a))||String(a.end).localeCompare(String(b.end)));
-  return {sprints,bugs,ignoredSprints,recentOnline:recentOnline(onlineSource,now),warnings,complete:warnings.length===0&&sprints.every(s=>!s.warnings.length),summary:{
+  return {schemaVersion:SNAPSHOT_VERSION,sprints,bugs,ignoredSprints,recentOnline:recentOnline(onlineSource,now),warnings,complete:warnings.length===0&&sprints.every(s=>!s.warnings.length),summary:{
     sprints:sprints.length,delayed:sprints.filter(delayed).length,openBugs:open.length,
     onlineOpen:open.filter(isOnline).length,pendingVerification:open.filter(b=>b.status==='resolved').length,
     highPriority:open.filter(b=>Number(b.pri)>0&&Number(b.pri)<=2).length,

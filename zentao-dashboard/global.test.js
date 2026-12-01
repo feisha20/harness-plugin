@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {recentOnline,collectGlobal,taskProgress,unclosed} from './global.js';
+import {recentOnline,collectGlobal,taskProgress,unclosed,SNAPSHOT_VERSION} from './global.js';
+import {bugAgeMs,daysOpen} from './data.js';
 test('仅保留未关闭冲刺，包含已关闭项目下的遗留冲刺；跨冲刺缺陷去重',async()=>{
  const calls=[];
  const reader=async(r,scope,id)=>{
@@ -65,4 +66,31 @@ test('忽略仅排除关注冲刺，线上问题仍保留；取消忽略恢复�
   assert.deepEqual(d.recentOnline.items.map(b=>b.id).sort(),restored.recentOnline.items.map(b=>b.id).sort());
   const allIgnored=await collectGlobal(reader,now,[{id:'2'},{id:'3'}]);
   assert.equal(allIgnored.sprints.length,0);assert.equal(allIgnored.recentOnline.items.length,2);
+});
+test('问题龄期：已关闭按创建到关闭计算，未关闭按创建至今计算，缺关闭时间返回null',()=>{
+ const later=Date.parse('2026-12-01T12:00:00+08:00');
+ const closedBug={status:'closed',openedDate:'2026-11-05 10:10:21',closedDate:'2026-11-11 13:50:32',lastEditedDate:'2026-11-28 00:00:00'};
+ assert.equal(daysOpen(closedBug,later),6);
+ assert.equal(bugAgeMs(closedBug,later),Date.parse('2026-11-11T13:50:32+08:00')-Date.parse('2026-11-05T10:10:21+08:00'));
+ const activeBug={status:'active',openedDate:'2026-11-20 12:00:00'};
+ assert.equal(daysOpen(activeBug,later),11);
+ const resolvedBug={status:'resolved',openedDate:'2026-11-29 06:00:00'};
+ assert.equal(daysOpen(resolvedBug,later),2);
+ const closedMissing={status:'closed',openedDate:'2026-11-05 10:10:21',lastEditedDate:'2026-11-11 13:50:32'};
+ assert.equal(bugAgeMs(closedMissing,later),null);
+ assert.equal(daysOpen(closedMissing,later),null);
+});
+test('collectGlobal 输出 schemaVersion 并保留 severity 与 closedDate',async()=>{
+ const reader=async r=>{
+  if(r==='projects')return [{id:1,name:'项目'}];
+  if(r==='executions')return [{id:2,type:'sprint',status:'doing'}];
+  if(r==='bugs')return [{id:10,status:'closed',severity:'2',pri:'1',onlineIssue:'1',openedDate:'2026-11-23 14:38:36',closedDate:'2026-11-24 10:00:00'}];
+  return [];
+ };
+ const d=await collectGlobal(reader,Date.parse('2026-12-01T12:00:00+08:00'));
+ assert.equal(d.schemaVersion,SNAPSHOT_VERSION);
+ assert.equal(d.bugs[0].severity,'2');
+ assert.equal(d.bugs[0].closedDate,'2026-11-24 10:00:00');
+ assert.equal(d.recentOnline.items[0].severity,'2');
+ assert.equal(d.recentOnline.items[0].closedDate,'2026-11-24 10:00:00');
 });

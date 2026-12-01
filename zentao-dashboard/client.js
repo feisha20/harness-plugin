@@ -11,7 +11,54 @@ window.__ModuleLoader__.load({
     testing:'测试中',tested:'测试完毕',verified:'已验收',released:'已发布',closed:'已关闭'
   };
   const who=v=>typeof v==='object'&&v?(v.realname||v.account||'未指派'):(v||'未指派');
-  const age=b=>{const n=Date.parse(String(b.openedDate||'').replace(' ','T')+'+08:00');return Number.isFinite(n)?Math.max(0,Math.floor((Date.now()-n)/86400000)):null;};
+  function parseZentaoTime(v){
+    const s=String(v||'').trim();
+    if(!s||s==='0000-00-00'||s==='0000-00-00 00:00:00')return null;
+    const iso=/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)?s:s.replace(' ','T')+'+08:00';
+    const ms=Date.parse(iso);
+    return Number.isFinite(ms)?ms:null;
+  }
+  function ageMs(b){
+    const start=parseZentaoTime(b?.openedDate);
+    if(start===null)return null;
+    if(b?.status==='closed'){
+      const end=parseZentaoTime(b?.closedDate);
+      return end===null?null:Math.max(0,end-start);
+    }
+    return Math.max(0,Date.now()-start);
+  }
+  const age=b=>{const ms=ageMs(b);return ms===null?null:Math.floor(ms/86400000);};
+  function formatDuration(ms){
+    if(ms===null||!Number.isFinite(ms))return '—';
+    const mins=Math.floor(ms/60000);
+    if(mins<1)return '<1分钟';
+    if(mins<60)return mins+'分钟';
+    const hours=Math.floor(mins/60),remMins=mins%60;
+    if(hours<24)return remMins?hours+'小时'+remMins+'分':hours+'小时';
+    const days=Math.floor(hours/24),remHours=hours%24;
+    if(days<10)return remHours?days+'天'+remHours+'小时':days+'天';
+    return days+'天';
+  }
+  function ageTooltip(b){
+    if(!b?.openedDate)return '';
+    if(b.status==='closed'){
+      return b.closedDate
+        ?'创建 '+b.openedDate+' → 关闭 '+b.closedDate
+        :'已关闭，当前缓存缺少关闭时间（请重启或刷新插件）';
+    }
+    return '创建 '+b.openedDate+' → 至今持续';
+  }
+  function severityMeta(sev){
+    const n=Number(sev);
+    if(Number.isFinite(n)&&n>0){
+      return {
+        label:'S'+n,
+        level:n,
+        cls:n===1?'sev-1':n===2?'sev-2':n===3?'sev-3':'sev-low'
+      };
+    }
+    return {label:'—',level:99,cls:'sev-none'};
+  }
   const isOnlineFlag=b=>['1','true'].includes(String(b.onlineIssue));
   const collator=new Intl.Collator('zh-CN',{numeric:true,sensitivity:'base'});
   function tasks(a){
@@ -1142,13 +1189,17 @@ window.__ModuleLoader__.load({
   display: flex;
   align-items: baseline;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+}
+.zq .title-row > a.item-title {
+  min-width: 0;
 }
 .zq .bug-id-tag {
   font-size: 11.5px;
   font-weight: 620;
   color: var(--zq-text-muted);
   white-space: nowrap;
+  flex: none;
 }
 .zq .cell-sub {
   font-size: 11.5px;
@@ -1234,6 +1285,49 @@ window.__ModuleLoader__.load({
   background: var(--zq-danger-soft);
   border-color: var(--zq-danger-border);
   color: var(--zq-danger-text);
+}
+
+/* Severity tags */
+.zq .severity-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  font-size: 11px;
+  font-weight: 620;
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--zq-border);
+  background: var(--zq-surface);
+  color: var(--zq-text-2);
+  white-space: nowrap;
+}
+.zq .severity-tag.sev-1 {
+  background: var(--zq-danger-soft);
+  border-color: var(--zq-danger-border);
+  color: var(--zq-danger-text);
+  font-weight: 700;
+}
+.zq .severity-tag.sev-2 {
+  background: var(--zq-warn-soft);
+  border-color: var(--zq-warn-border);
+  color: var(--zq-warn-text);
+  font-weight: 680;
+}
+.zq .severity-tag.sev-3 {
+  background: var(--zq-accent-soft);
+  border-color: var(--zq-accent-border);
+  color: var(--zq-accent-text);
+}
+.zq .severity-tag.sev-low {
+  background: var(--zq-surface);
+  border-color: var(--zq-border);
+  color: var(--zq-text-2);
+}
+.zq .severity-tag.sev-none {
+  background: transparent;
+  border-color: transparent;
+  color: var(--zq-text-muted);
 }
 
 /* Due date cell */
@@ -1388,9 +1482,10 @@ window.__ModuleLoader__.load({
   .zq table.sprints-table td:nth-child(8)::before { content: var(--label-8, "操作") ": "; }
   .zq table.bugs-table td:nth-child(2)::before { content: var(--label-2, "状态") ": "; }
   .zq table.bugs-table td:nth-child(3)::before { content: var(--label-3, "创建人") ": "; }
-  .zq table.bugs-table td:nth-child(4)::before { content: var(--label-4, "优先级") ": "; }
-  .zq table.bugs-table td:nth-child(5)::before { content: var(--label-5, "创建日期") ": "; }
-  .zq table.bugs-table td:nth-child(6)::before { content: var(--label-6, "问题龄期") ": "; }
+  .zq table.bugs-table td:nth-child(4)::before { content: var(--label-4, "严重等级") ": "; }
+  .zq table.bugs-table td:nth-child(5)::before { content: var(--label-5, "优先级") ": "; }
+  .zq table.bugs-table td:nth-child(6)::before { content: var(--label-6, "创建日期") ": "; }
+  .zq table.bugs-table td:nth-child(7)::before { content: var(--label-7, "问题龄期") ": "; }
 }
 
 /* Pagination */
@@ -1766,7 +1861,7 @@ window.__ModuleLoader__.load({
      '超过7天未解决','数据覆盖不完整，以下数字仅来自已成功读取的范围','跨项目冲刺总览','冲刺 / 项目','状态',
      '计划截止','需求关闭','任务完成','待解决 / 待验证','风险','未评估','暂无需求','暂无任务','延期',
      '暂无未关闭冲刺','线上问题（近30天）','关注冲刺缺陷','含已忽略冲刺','全部状态','未关闭（待解决+待验证）',
-     '全部创建人','全部冲刺','搜索编号、标题或冲刺','搜索冲刺或项目名称','问题 / 所属冲刺','优先级','创建日期',
+     '全部创建人','全部冲刺','搜索编号、标题或冲刺','搜索冲刺或项目名称','问题 / 所属冲刺','严重等级','优先级','创建日期',
      '问题龄期','前一页','后一页','当前无匹配问题','当前筛选无匹配冲刺','首次汇总需要读取全部项目和未关闭冲刺，请稍候。',
      '数据更新时间','数据持续持久化缓存；若未获取到新数据，则始终展示上一次成功采集的信息。需求关闭率不等同于交付验收，任务排除取消与父任务。',
      '正常','重试','待解决','已关闭','创建人','操作','忽略','已忽略','取消忽略','恢复关注','保存中…','详情',
@@ -1821,7 +1916,7 @@ window.__ModuleLoader__.load({
         const local = localStorage.getItem('dsh_zentao_snapshot');
         if (local) {
           const parsed = JSON.parse(local);
-          if (parsed && typeof parsed === 'object' && parsed.sprints) {
+          if (parsed && typeof parsed === 'object' && parsed.sprints && parsed.schemaVersion >= 2) {
             D(parsed);
           }
         }
@@ -1984,9 +2079,10 @@ window.__ModuleLoader__.load({
             case 'title': cmp = collator.compare(a.title || '', b.title || ''); break;
             case 'status': cmp = collator.compare(status[a.status] || a.status || '', status[b.status] || b.status || ''); break;
             case 'creator': cmp = collator.compare(a.creatorName || '', b.creatorName || ''); break;
+            case 'severity': cmp = (Number(a.severity) || 99) - (Number(b.severity) || 99); break;
             case 'pri': cmp = (Number(a.pri) || 9) - (Number(b.pri) || 9); break;
             case 'openedDate': cmp = String(a.openedDate || '').localeCompare(String(b.openedDate || '')); break;
-            case 'age': cmp = (age(a) ?? -1) - (age(b) ?? -1); break;
+            case 'age': cmp = (ageMs(a) ?? -1) - (ageMs(b) ?? -1); break;
             default: cmp = 0;
           }
           return factor * cmp;
@@ -2626,9 +2722,10 @@ window.__ModuleLoader__.load({
                   style: {
                     '--label-2': JSON.stringify(t('状态')),
                     '--label-3': JSON.stringify(t('创建人')),
-                    '--label-4': JSON.stringify(t('优先级')),
-                    '--label-5': JSON.stringify(t('创建日期')),
-                    '--label-6': JSON.stringify(t('问题龄期'))
+                    '--label-4': JSON.stringify(t('严重等级')),
+                    '--label-5': JSON.stringify(t('优先级')),
+                    '--label-6': JSON.stringify(t('创建日期')),
+                    '--label-7': JSON.stringify(t('问题龄期'))
                   }
                 },
                   h('caption', { className: 'sr-only' }, tabKey === 'online' ? t('线上问题（近30天）') : t('关注冲刺缺陷')),
@@ -2637,6 +2734,7 @@ window.__ModuleLoader__.load({
                       renderSortHeader('title', '问题 / 所属冲刺', bugSort, toggleBugSort),
                       renderSortHeader('status', '状态', bugSort, toggleBugSort),
                       renderSortHeader('creator', '创建人', bugSort, toggleBugSort),
+                      renderSortHeader('severity', '严重等级', bugSort, toggleBugSort),
                       renderSortHeader('pri', '优先级', bugSort, toggleBugSort),
                       renderSortHeader('openedDate', '创建日期', bugSort, toggleBugSort),
                       renderSortHeader('age', '问题龄期', bugSort, toggleBugSort)
@@ -2644,8 +2742,9 @@ window.__ModuleLoader__.load({
                   ),
                   h('tbody', null,
                     ...bugs.slice(page * 30, page * 30 + 30).map(b => {
-                      const dAge = age(b);
-                      const isAging = b.status === 'active' && dAge !== null && dAge > 7;
+                      const dMs = ageMs(b);
+                      const isAging = b.status === 'active' && dMs !== null && dMs > 7 * 86400000;
+                      const sm = severityMeta(b.severity);
                       return h('tr', { key: b.id },
                         h('th', { scope: 'row' },
                           h('div', { className: 'title-row' },
@@ -2668,16 +2767,20 @@ window.__ModuleLoader__.load({
                         ),
                         h('td', null, b.creatorName || '姓名未获取'),
                         h('td', null,
+                          h('span', { className: 'severity-tag ' + sm.cls, title: '严重等级 ' + (b.severity || '未知') }, sm.label)
+                        ),
+                        h('td', null,
                           h('span', { className: 'priority-tag' + (Number(b.pri) > 0 && Number(b.pri) <= 2 ? ' high' : '') }, 'P' + b.pri)
                         ),
                         h('td', { style: { whiteSpace: 'nowrap' } }, String(b.openedDate || '').slice(0, 10) || '—'),
                         h('td', {
+                          title: ageTooltip(b),
                           style: {
                             whiteSpace: 'nowrap',
                             color: isAging ? 'var(--zq-danger-text)' : undefined,
                             fontWeight: isAging ? 620 : undefined
                           }
-                        }, dAge === null ? '—' : dAge + '天')
+                        }, formatDuration(dMs))
                       );
                     })
                   )
@@ -2903,8 +3006,10 @@ window.__ModuleLoader__.load({
               },
                 visibleSprintBugs.length
                   ? h('div', { className: 'dialog-list' },
-                      ...visibleSprintBugs.map(b =>
-                        h('div', { key: b.id, className: 'dialog-row' },
+                      ...visibleSprintBugs.map(b => {
+                        const dMs = ageMs(b);
+                        const sm = severityMeta(b.severity);
+                        return h('div', { key: b.id, className: 'dialog-row' },
                           h('div', { className: 'dialog-row-main' },
                             h('div', { className: 'title-row' },
                               h('span', { className: 'bug-id-tag' }, '#' + b.id),
@@ -2920,15 +3025,16 @@ window.__ModuleLoader__.load({
                               h('span', null, '创建: ' + b.creatorName),
                               b.assignedTo && b.assignedTo !== 'closed' && h('span', null, '指派: ' + who(b.assignedTo)),
                               b.openedDate && h('span', null, String(b.openedDate).slice(0, 10)),
-                              age(b) !== null && h('span', null, age(b) + '天')
+                              (dMs !== null || b.status === 'closed') && h('span', { title: ageTooltip(b) }, formatDuration(dMs))
                             )
                           ),
                           h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 } },
+                            h('span', { className: 'severity-tag ' + sm.cls, title: '严重等级 ' + (b.severity || '未知') }, sm.label),
                             h('span', { className: 'priority-tag' + (Number(b.pri) > 0 && Number(b.pri) <= 2 ? ' high' : '') }, 'P' + b.pri),
                             h('span', { className: 'pill ' + b.status }, h('i', { className: 'pill-dot', 'aria-hidden': 'true' }), status[b.status] || b.status)
                           )
-                        )
-                      )
+                        );
+                      })
                     )
                   : h('div', { className: 'empty-box' }, t('暂无记录'))
               ),

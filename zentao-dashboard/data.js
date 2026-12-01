@@ -24,14 +24,29 @@ export const pick = (items, fields) => items.map(x => Object.fromEntries(fields.
 export const fields = {
   catalog: ['id','name','status'],
   executions: ['id','name','status','begin','end','progress','PM','QD','product'],
-  bugs: ['id','title','status','pri','severity','assignedTo','responsible','openedBy','openedDate','lastEditedDate','resolvedDate','deadline','onlineIssue','execution','product'],
+  bugs: ['id','title','status','pri','severity','assignedTo','responsible','openedBy','openedDate','lastEditedDate','resolvedDate','closedDate','deadline','onlineIssue','execution','product'],
   stories: ['id','title','status','stage','pri'],
   tasks: ['id','name','status','type','assignedTo','deadline','left','consumed','parent','isParent']
 };
 export function isOnline(b) { return ['1','true'].includes(String(b.onlineIssue)); }
 export function isCandidate(b) { return !isOnline(b) && /生产|线上/.test(b.title || ''); }
+export function parseZentaoTime(value) {
+  const s = String(value || '').trim();
+  if (!s || s === '0000-00-00' || s === '0000-00-00 00:00:00') return null;
+  const iso = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : s.replace(' ', 'T') + '+08:00';
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : null;
+}
+export function bugAgeMs(b, now = Date.now()) {
+  const start = parseZentaoTime(b?.openedDate);
+  if (start === null) return null;
+  if (b?.status === 'closed') {
+    const end = parseZentaoTime(b?.closedDate);
+    return end === null ? null : Math.max(0, end - start);
+  }
+  return Math.max(0, now - start);
+}
 export function daysOpen(b, now = Date.now()) {
-  const value = String(b.openedDate || '');
-  const start = Date.parse(value.replace(' ', 'T') + '+08:00');
-  return Number.isFinite(start) ? Math.max(0, Math.floor((now-start)/86400000)) : null;
+  const ms = bugAgeMs(b, now);
+  return ms === null ? null : Math.floor(ms / 86400000);
 }
