@@ -4,6 +4,10 @@
 
 Find installation commands, release dates, and package checksums on [GitHub Releases](https://github.com/zaimokuza-yoshiteru/dsh-acp-adapter/releases).
 
+## 0.2.2-rc.5.1+quota.4.26
+
+- 移除左侧栏底部的模型额度面板和代理出口地区探测；保留模型选择器旁和插件设置中的会员额度。
+
 ## 0.2.2-rc.5.1+quota.4.22
 
 - Codex 与 Antigravity 的侧栏额度右侧增加 Clash Verge 同线路出口地区。

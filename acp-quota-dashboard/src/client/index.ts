@@ -1,5 +1,4 @@
 import { AcpFooter } from './ui/AcpFooter.ts'
-import { QuotaSidebar } from './ui/QuotaSidebar.ts'
 /** Native browser integration for ACP sessions and activity. */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
@@ -222,32 +221,6 @@ async function registerUi(ctx: ClientContext): Promise<void> {
         inject: () => ({ wire: quotaWire }),
       },
       QuotaBadge,
-    ),
-  )
-  const sidebarQuotaWire = {
-    ...quotaWire,
-    readRegion: async (agentId: string, force: boolean) => {
-      const result = await acpRemote.exitRegion(agentId, force)
-      if (!result.ok) throw new Error('出口地区查询失败')
-      return result.value
-    },
-    agents: () => {
-      const settings = panelSettingsOf(settingsScope.getSnapshot())
-      if (settings.status !== 'ready') return []
-      return Object.entries(settings.agents)
-        .filter(([, agent]) => agent.runtime === 'antigravity' || agent.runtime === 'codex')
-        .map(([id, agent]) => ({ id, runtime: agent.runtime!, name: agent.name }))
-    },
-  }
-  ctx.slots.inject('sidebar.footer.action', () =>
-    ctx.slots.register(
-      {
-        name: 'sidebar.footer.action',
-        id: 'dsh-acp-sidebar-quota',
-        order: -90,
-        inject: () => ({ wire: sidebarQuotaWire }),
-      },
-      QuotaSidebar,
     ),
   )
   const panelWire: AcpSectionWire = {

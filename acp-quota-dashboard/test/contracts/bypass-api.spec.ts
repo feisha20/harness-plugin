@@ -69,6 +69,7 @@ const PINNED_REMOTE_METHODS: readonly string[] = [
   'health',
   'ownedProviderRoutes',
   'projectedSubagentIds',
+  'quota',
   'rebindRecoveryBlank',
   'recoveryFollow',
   'recoverySnapshot',
