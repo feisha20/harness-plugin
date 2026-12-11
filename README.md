@@ -11,6 +11,7 @@
 | 侧栏紧凑布局 | [sidebar-compact-layout](sidebar-compact-layout/) | 系统菜单整行、自定义菜单双列；停用后恢复原布局 |
 | 冰火对话 | [conversation-elements](conversation-elements/) | 运行时输入框上沿显示火焰，空闲一分钟后点击破冰 |
 | Colab 控制台 | [colab-console](colab-console/) | 管理 Colab 计算单元额度、会话生命周期、远端 GPU/vLLM 服务与本机 SSH 隧道 |
+| 服务器健康监控 | [server-monitor](server-monitor/) | 监控测试服务器 CPU、内存/Swap、磁盘、网络、进程及 Docker 容器健康与日志诊断 |
 
 ## 开发约定
 

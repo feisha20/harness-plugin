@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "服务器健康监控",
+    "description": "实时监控 Linux 测试服务器 CPU、内存/Swap、磁盘空间、网络吞吐、Top 进程与 Docker 容器运行健康状态"
+  }
+}

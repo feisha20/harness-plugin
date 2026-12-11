@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Server Health Monitor",
+    "description": "Monitor Linux test server CPU, memory/swap, disk usage, network throughput, top processes, and Docker container health"
+  }
+}
