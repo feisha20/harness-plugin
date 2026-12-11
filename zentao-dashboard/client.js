@@ -73,6 +73,18 @@ window.__ModuleLoader__.load({
     if(!Number.isFinite(endMs)||!Number.isFinite(todayMs))return null;
     return Math.round((endMs-todayMs)/86400000);
   }
+  function normalizeDate(v){
+    const d=String(v||'').trim().slice(0,10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(d)&&d!=='0000-00-00'?d:'';
+  }
+  function sprintActualEnd(s){
+    return normalizeDate(s?.realEnd)||normalizeDate(s?.closedDate);
+  }
+  function closedOverdueDays(s){
+    const actual=sprintActualEnd(s),plan=normalizeDate(s?.end);
+    if(!actual||!plan)return null;
+    return diffDays(actual,plan);
+  }
   function formatTime(iso){
     if(!iso)return '—';
     const d=new Date(iso);
@@ -825,9 +837,18 @@ window.__ModuleLoader__.load({
   border-radius: 8px;
   background: var(--zq-surface);
   border: 1px solid var(--zq-border);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
 }
 .zq .seg-btn {
+  flex: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
   border: 0;
   background: transparent;
   color: var(--zq-text-2);
@@ -841,10 +862,33 @@ window.__ModuleLoader__.load({
   transition: background 0.14s, color 0.14s, box-shadow 0.14s;
 }
 .zq .seg-btn:hover { color: var(--zq-text-1); }
-.zq .seg-btn[aria-pressed="true"] {
+.zq .seg-btn[aria-pressed="true"],
+.zq .seg-btn[aria-selected="true"] {
   background: var(--zq-card);
   color: var(--zq-accent-text);
   box-shadow: var(--zq-shadow-sm);
+}
+.zq .seg-btn[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 8px 1px;
+  border-block-end: 2px solid var(--zq-accent);
+  border-radius: 1px;
+}
+.zq .seg-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: var(--zq-card);
+  border: 1px solid var(--zq-border);
+  color: var(--zq-text-2);
+  line-height: 1.45;
+}
+.zq .seg-btn[aria-selected="true"] .seg-badge {
+  background: var(--zq-accent-soft);
+  border-color: var(--zq-accent-border);
+  color: var(--zq-accent-text);
 }
 
 .zq .search-box {
@@ -1165,6 +1209,17 @@ window.__ModuleLoader__.load({
 .zq tbody tr:hover td {
   background: color-mix(in oklab, var(--zq-surface) 72%, var(--zq-card));
 }
+.zq tbody tr.is-overdue-row th,
+.zq tbody tr.is-overdue-row td {
+  background: color-mix(in oklab, var(--zq-danger-soft) 58%, var(--zq-card));
+}
+.zq tbody tr.is-overdue-row:hover th,
+.zq tbody tr.is-overdue-row:hover td {
+  background: color-mix(in oklab, var(--zq-danger-soft) 84%, var(--zq-card));
+}
+.zq tbody tr.is-overdue-row th {
+  box-shadow: inset 3px 0 0 var(--zq-danger);
+}
 
 /* Fixed item-title links in both <th> and <td> */
 .zq a.item-title {
@@ -1253,6 +1308,16 @@ window.__ModuleLoader__.load({
   color: var(--zq-danger-text);
   background: var(--zq-danger-soft);
   border-color: var(--zq-danger-border);
+  font-weight: 640;
+}
+.zq .pill.overdue-tag {
+  font-size: 10.5px;
+  font-weight: 660;
+  padding: 0 6px;
+  color: var(--zq-danger-text);
+  background: var(--zq-danger-soft);
+  border-color: var(--zq-danger-border);
+  flex: none;
 }
 .zq .pill.closed, .zq .pill.ontrack, .zq .pill.done {
   color: var(--zq-success-text);
@@ -1341,12 +1406,17 @@ window.__ModuleLoader__.load({
   color: var(--zq-warn-text);
   font-weight: 620;
 }
+.zq .due-date.is-overdue {
+  color: var(--zq-danger-text);
+  font-weight: 680;
+}
 .zq .due-hint {
   font-size: 11px;
   color: var(--zq-text-muted);
 }
 .zq .due-hint.is-delayed { color: var(--zq-danger-text); font-weight: 560; }
 .zq .due-hint.is-soon { color: var(--zq-warn-text); font-weight: 560; }
+.zq .due-hint.is-ontime { color: var(--zq-success-text); font-weight: 540; }
 
 /* Progress Bar */
 .zq .progress-box {
@@ -1856,16 +1926,17 @@ window.__ModuleLoader__.load({
 
   return {inject:['slots','locale'],apply(ctx){
    const text=[
-     '禅道质量看板','全局总览 · 仅关注未关闭冲刺','刷新全局','正在汇总全部冲刺…','正在后台刷新最新数据…',
+     '禅道质量看板','全局总览 · 仅关注未关闭冲刺','全局总览 · 指标聚焦未关闭冲刺','刷新全局','正在汇总全部冲刺…','正在后台刷新最新数据…',
      '汇总失败，保留上次成功数据','未关闭冲刺','延期冲刺','未关闭缺陷','线上待处理','待验证','高优先级未关闭',
      '超过7天未解决','数据覆盖不完整，以下数字仅来自已成功读取的范围','跨项目冲刺总览','冲刺 / 项目','状态',
-     '计划截止','需求关闭','任务完成','待解决 / 待验证','风险','未评估','暂无需求','暂无任务','延期',
-     '暂无未关闭冲刺','线上问题（近30天）','关注冲刺缺陷','含已忽略冲刺','全部状态','未关闭（待解决+待验证）',
+     '计划截止','实际完成','交付状态','需求关闭','任务完成','待解决 / 待验证','风险','未评估','暂无需求','暂无任务','延期','逾期',
+     '暂无未关闭冲刺','近30天暂无已关闭冲刺','线上问题（近30天）','关注冲刺缺陷','含已忽略冲刺','全部状态','未关闭（待解决+待验证）',
      '全部创建人','全部冲刺','搜索编号、标题或冲刺','搜索冲刺或项目名称','问题 / 所属冲刺','严重等级','优先级','创建日期',
      '问题龄期','前一页','后一页','当前无匹配问题','当前筛选无匹配冲刺','首次汇总需要读取全部项目和未关闭冲刺，请稍候。',
      '数据更新时间','数据持续持久化缓存；若未获取到新数据，则始终展示上一次成功采集的信息。需求关闭率不等同于交付验收，任务排除取消与父任务。',
      '正常','重试','待解决','已关闭','创建人','操作','忽略','已忽略','取消忽略','恢复关注','保存中…','详情',
      '全部','延期风险','有待解决缺陷','进行中','清除快捷筛选','重置筛选','风险信号：','缺陷列表视图',
+     '按期完成','提前完成','未记录','仅看逾期','全部按期完成',
      '已忽略冲刺管理','搜索已忽略冲刺或项目','当前没有已忽略的冲刺','关闭弹窗','在禅道打开',
      '缺陷','需求','任务','仅看未关闭','所属项目','冲刺周期','暂无记录','负责人','工时消耗 / 剩余','阶段'
    ];
@@ -1890,7 +1961,8 @@ window.__ModuleLoader__.load({
 
     // Sprint controls
     const [activeKpi,setActiveKpi]=React.useState(''); // '' | 'sprints' | 'delayed' | 'openBugs' | 'onlineOpen'
-    const [sprintFilter,setSprintFilter]=React.useState('all'); // 'all' | 'delayed' | 'hasActive' | 'doing'
+    const [sprintFilter,setSprintFilter]=React.useState('all'); // 'all' | 'delayed' | 'hasActive' | 'doing' | 'closed'
+    const [closedOnlyOverdue,setClosedOnlyOverdue]=React.useState(false);
     const [sprintQuery,setSprintQuery]=React.useState('');
     const [sprintSort,setSprintSort]=React.useState({key:'',dir:'ascending'});
     const [sprintSortMsg,setSprintSortMsg]=React.useState('');
@@ -1908,6 +1980,7 @@ window.__ModuleLoader__.load({
 
     const sprintsSectionRef=React.useRef(null);
     const bugsSectionRef=React.useRef(null);
+    const sprintTabRefs=React.useRef({});
     const bugTabRefs=React.useRef({});
     const detailTabRefs=React.useRef({});
 
@@ -1916,7 +1989,7 @@ window.__ModuleLoader__.load({
         const local = localStorage.getItem('dsh_zentao_snapshot');
         if (local) {
           const parsed = JSON.parse(local);
-          if (parsed && typeof parsed === 'object' && parsed.sprints && parsed.schemaVersion >= 2) {
+          if (parsed && typeof parsed === 'object' && parsed.sprints && parsed.schemaVersion >= 3) {
             D(parsed);
           }
         }
@@ -1965,12 +2038,25 @@ window.__ModuleLoader__.load({
     React.useEffect(()=>P(0),[bugTab,bugSprintFilter,state,owner,query,quickBugFilter,bugSort]);
 
     const sprints=data?.sprints||[],summary=data?.summary||{};
+    const closedSprints=data?.recentClosed?.items||[];
+    const isClosedTab=sprintFilter==='closed';
+    const activeSprintSource=isClosedTab?closedSprints:sprints;
     const onlineBase=data?.recentOnline?.items||[];
     const sprintBugsBase=data?.bugs||[];
     const activeBugBase=bugTab==='online'?onlineBase:sprintBugsBase;
 
     const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
     const delayed=s=>/^\d{4}-\d{2}-\d{2}$/.test(s.end)&&s.end!=='0000-00-00'&&s.end<today;
+
+    function selectSprintTab(nextKey) {
+      const crossing = (sprintFilter === 'closed') !== (nextKey === 'closed');
+      setSprintFilter(nextKey);
+      if (crossing) {
+        setSprintSort({ key: '', dir: 'ascending' });
+        setClosedOnlyOverdue(false);
+      }
+      sprintTabRefs.current[nextKey]?.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+    }
 
     // Sprint metrics helpers
     const sprintStats = React.useMemo(() => {
@@ -1981,6 +2067,11 @@ window.__ModuleLoader__.load({
       }
       return { doingCount, waitCount };
     }, [sprints]);
+
+    const closedOverdueCount = React.useMemo(
+      () => closedSprints.filter(s => (closedOverdueDays(s) ?? 0) > 0).length,
+      [closedSprints]
+    );
 
     const bugBreakdown = React.useMemo(() => {
       let activeCount = 0, resolvedCount = 0;
@@ -1995,16 +2086,21 @@ window.__ModuleLoader__.load({
       const m = new Map();
       for (const b of sprintBugsBase) m.set(String(b.id), b.creatorName);
       for (const b of onlineBase) if (b.creatorName) m.set(String(b.id), b.creatorName);
+      for (const s of closedSprints) for (const b of (s.bugs || [])) if (b.creatorName) m.set(String(b.id), b.creatorName);
       return m;
-    }, [sprintBugsBase, onlineBase]);
+    }, [sprintBugsBase, onlineBase, closedSprints]);
 
     // Filter and sort sprints
     const filteredSprints = React.useMemo(() => {
       const q = sprintQuery.trim().toLowerCase();
-      let list = sprints.filter(s => {
-        if (sprintFilter === 'delayed' && !delayed(s)) return false;
-        if (sprintFilter === 'hasActive' && !(s.bugs && s.bugs.some(b => b.status === 'active'))) return false;
-        if (sprintFilter === 'doing' && s.status !== 'doing') return false;
+      let list = (isClosedTab ? closedSprints : sprints).filter(s => {
+        if (isClosedTab) {
+          if (closedOnlyOverdue && !((closedOverdueDays(s) ?? 0) > 0)) return false;
+        } else {
+          if (sprintFilter === 'delayed' && !delayed(s)) return false;
+          if (sprintFilter === 'hasActive' && !(s.bugs && s.bugs.some(b => b.status === 'active'))) return false;
+          if (sprintFilter === 'doing' && s.status !== 'doing') return false;
+        }
         if (q && !(s.name + ' ' + s.projectName + ' ' + s.id).toLowerCase().includes(q)) return false;
         return true;
       });
@@ -2019,17 +2115,18 @@ window.__ModuleLoader__.load({
             case 'name': cmp = collator.compare(a.name || '', b.name || ''); break;
             case 'status': cmp = collator.compare(status[a.status] || a.status || '', status[b.status] || b.status || ''); break;
             case 'end': cmp = collator.compare(a.end === '0000-00-00' ? '9999-99-99' : (a.end || '9999-99-99'), b.end === '0000-00-00' ? '9999-99-99' : (b.end || '9999-99-99')); break;
+            case 'actualEnd': cmp = collator.compare(sprintActualEnd(a) || '0000-00-00', sprintActualEnd(b) || '0000-00-00'); break;
             case 'stories': cmp = pctOf(a.stories, x => x.status === 'closed') - pctOf(b.stories, x => x.status === 'closed'); break;
             case 'tasks': cmp = pctOf(tasks(a.tasks), x => ['done', 'closed'].includes(x.status)) - pctOf(tasks(b.tasks), x => ['done', 'closed'].includes(x.status)); break;
             case 'bugs': cmp = openBugCount(a) - openBugCount(b); break;
-            case 'risk': cmp = riskRank(a) - riskRank(b); break;
+            case 'risk': cmp = isClosedTab ? ((closedOverdueDays(a) ?? -99999) - (closedOverdueDays(b) ?? -99999)) : (riskRank(a) - riskRank(b)); break;
             default: cmp = 0;
           }
           return factor * cmp;
         });
       }
       return list;
-    }, [sprints, sprintFilter, sprintQuery, sprintSort, today]);
+    }, [sprints, closedSprints, isClosedTab, closedOnlyOverdue, sprintFilter, sprintQuery, sprintSort, today]);
 
     function toggleSprintSort(key, label) {
       const nextDir = sprintSort.key === key && sprintSort.dir === 'ascending' ? 'descending' : 'ascending';
@@ -2112,7 +2209,7 @@ window.__ModuleLoader__.load({
     function openSprintDetail(s, tab = 'bugs') {
       setDetailSprintId(String(s.id));
       setDetailTab(tab);
-      setDetailOnlyOpenBugs(true);
+      setDetailOnlyOpenBugs(s.status !== 'closed');
     }
 
     // Keyboard tablist handler (ArrowLeft / ArrowRight / Home / End)
@@ -2170,8 +2267,8 @@ window.__ModuleLoader__.load({
     const activeQuickChip = quickBugFilter || (bugTab === 'sprint' && state === 'resolved' ? 'pendingVerification' : '') || (bugTab === 'sprint' && state === 'open' ? 'openBugs' : '') || (bugTab === 'online' && state === 'active' ? 'onlineOpen' : '') || (sprintFilter === 'delayed' ? 'delayed' : '');
 
     const selectedSprint = React.useMemo(
-      () => sprints.find(s => String(s.id) === String(detailSprintId)) || null,
-      [sprints, detailSprintId]
+      () => sprints.find(s => String(s.id) === String(detailSprintId)) || closedSprints.find(s => String(s.id) === String(detailSprintId)) || null,
+      [sprints, closedSprints, detailSprintId]
     );
 
     const filteredIgnored = React.useMemo(() => {
@@ -2196,7 +2293,7 @@ window.__ModuleLoader__.load({
             h('div', null,
               h('h1', null, t('禅道质量看板')),
               h('div', { className: 'sub-title' },
-                h('span', null, t('全局总览 · 仅关注未关闭冲刺')),
+                h('span', null, t('全局总览 · 指标聚焦未关闭冲刺')),
                 data?.readAt && h('span', null, '· ' + t('更新') + ' ' + formatTime(data.readAt)),
                 busy && data && h('span', { className: 'sync-chip', role: 'status' },
                   h(Glyph, { kind: 'refresh', size: 11, className: 'spin' }),
@@ -2257,7 +2354,7 @@ window.__ModuleLoader__.load({
               'aria-pressed': activeKpi === 'sprints',
               onClick: () => {
                 setActiveKpi('sprints');
-                setSprintFilter('all');
+                selectSprintTab('all');
                 setSprintQuery('');
                 scrollTo(sprintsSectionRef);
               }
@@ -2275,7 +2372,7 @@ window.__ModuleLoader__.load({
               'aria-pressed': activeKpi === 'delayed',
               onClick: () => {
                 setActiveKpi(k => k === 'delayed' ? '' : 'delayed');
-                setSprintFilter(f => f === 'delayed' ? 'all' : 'delayed');
+                selectSprintTab(sprintFilter === 'delayed' ? 'all' : 'delayed');
                 scrollTo(sprintsSectionRef);
               }
             },
@@ -2398,7 +2495,7 @@ window.__ModuleLoader__.load({
               style: { marginLeft: 'auto' },
               onClick: () => {
                 setActiveKpi('');
-                setSprintFilter('all');
+                selectSprintTab('all');
                 setSprintQuery('');
                 clearAllBugFilters();
               }
@@ -2414,28 +2511,46 @@ window.__ModuleLoader__.load({
               h('div', { className: 'section-title-wrap' },
                 h('span', { className: 'section-icon' }, h(Glyph, { kind: 'overview', size: 15 })),
                 h('h2', { id: 'zq-sprints-title', className: 'section-title' }, t('跨项目冲刺总览')),
-                h('span', { className: 'badge-count' }, filteredSprints.length + (filteredSprints.length !== sprints.length ? ' / ' + sprints.length : ''))
+                h('span', { className: 'badge-count' }, filteredSprints.length + (filteredSprints.length !== activeSprintSource.length ? ' / ' + activeSprintSource.length : ''))
               ),
-              h('div', { className: 'section-meta' }, '延期优先 · 点击行内缺陷胶囊或「详情」查看需求与任务')
+              h('div', { className: 'section-meta' },
+                isClosedTab
+                  ? '近30天关闭' + (data?.recentClosed ? '（' + data.recentClosed.from + ' — ' + data.recentClosed.to + '）' : '') + ' · 实际完成晚于计划截止重点标红'
+                  : '延期优先 · 点击行内缺陷胶囊或「详情」查看需求与任务'
+              )
             ),
 
             h('div', { className: 'filter-toolbar' },
               h('div', { className: 'filter-inputs' },
-                h('div', { className: 'seg-filter', role: 'group', 'aria-label': '冲刺快速筛选' },
+                h('div', {
+                  className: 'seg-filter',
+                  role: 'tablist',
+                  'aria-label': '跨项目冲刺视图',
+                  onKeyDown: e => handleTablistKeyDown(e, ['all', 'delayed', 'hasActive', 'doing', 'closed'], sprintFilter, selectSprintTab, sprintTabRefs)
+                },
                   ...[
                     ['all', '全部'],
                     ['delayed', '延期风险'],
                     ['hasActive', '有待解决缺陷'],
-                    ['doing', '进行中']
-                  ].map(([k, lbl]) =>
-                    h('button', {
+                    ['doing', '进行中'],
+                    ['closed', '已关闭']
+                  ].map(([k, lbl]) => {
+                    const isSelected = sprintFilter === k;
+                    return h('button', {
                       key: k,
+                      ref: el => { sprintTabRefs.current[k] = el; },
+                      id: 'zq-sprint-tab-' + k,
                       type: 'button',
+                      role: 'tab',
                       className: 'seg-btn',
-                      'aria-pressed': sprintFilter === k,
-                      onClick: () => setSprintFilter(k)
-                    }, t(lbl))
-                  )
+                      'aria-selected': isSelected,
+                      tabIndex: isSelected ? 0 : -1,
+                      onClick: () => selectSprintTab(k)
+                    },
+                      t(lbl),
+                      k === 'closed' && data && h('span', { className: 'seg-badge' }, closedSprints.length)
+                    );
+                  })
                 ),
                 h('div', { className: 'search-box' },
                   h('span', { className: 'search-icon' }, h(Glyph, { kind: 'search', size: 14 })),
@@ -2453,43 +2568,156 @@ window.__ModuleLoader__.load({
                     'aria-label': '清空搜索'
                   }, h(Glyph, { kind: 'close', size: 12 }))
                 )
+              ),
+              isClosedTab && data && h('div', { className: 'filter-summary' },
+                closedOverdueCount > 0
+                  ? h('button', {
+                      type: 'button',
+                      className: 'filter-chip high',
+                      'aria-pressed': closedOnlyOverdue,
+                      onClick: () => setClosedOnlyOverdue(v => !v)
+                    }, t('仅看逾期') + ' ' + closedOverdueCount)
+                  : (closedSprints.length > 0 && h('span', { className: 'pill ontrack' },
+                      h('i', { className: 'pill-dot', 'aria-hidden': 'true' }),
+                      t('全部按期完成')
+                    ))
               )
             ),
 
             h('div', { role: 'status', className: 'sr-only' }, sprintSortMsg),
+            h('div', { role: 'tabpanel', 'aria-labelledby': 'zq-sprint-tab-' + sprintFilter },
             h('div', { className: 'table-container', tabIndex: 0, role: 'region', 'aria-labelledby': 'zq-sprints-title' },
               h('table', {
                 className: 'sprints-table',
                 style: {
-                  '--label-2': JSON.stringify(t('状态')),
-                  '--label-3': JSON.stringify(t('计划截止')),
+                  '--label-2': JSON.stringify(t(isClosedTab ? '计划截止' : '状态')),
+                  '--label-3': JSON.stringify(t(isClosedTab ? '实际完成' : '计划截止')),
                   '--label-4': JSON.stringify(t('需求关闭')),
                   '--label-5': JSON.stringify(t('任务完成')),
                   '--label-6': JSON.stringify(t('待解决 / 待验证')),
-                  '--label-7': JSON.stringify(t('风险')),
+                  '--label-7': JSON.stringify(t(isClosedTab ? '交付状态' : '风险')),
                   '--label-8': JSON.stringify(t('操作'))
                 }
               },
                 h('caption', { className: 'sr-only' }, t('跨项目冲刺总览')),
                 h('thead', null,
-                  h('tr', null,
-                    renderSortHeader('name', '冲刺 / 项目', sprintSort, toggleSprintSort),
-                    renderSortHeader('status', '状态', sprintSort, toggleSprintSort),
-                    renderSortHeader('end', '计划截止', sprintSort, toggleSprintSort),
-                    renderSortHeader('stories', '需求关闭', sprintSort, toggleSprintSort),
-                    renderSortHeader('tasks', '任务完成', sprintSort, toggleSprintSort),
-                    renderSortHeader('bugs', '待解决 / 待验证', sprintSort, toggleSprintSort),
-                    renderSortHeader('risk', '风险', sprintSort, toggleSprintSort),
-                    h('th', { scope: 'col' }, t('操作'))
-                  )
+                  isClosedTab
+                    ? h('tr', null,
+                        renderSortHeader('name', '冲刺 / 项目', sprintSort, toggleSprintSort),
+                        renderSortHeader('end', '计划截止', sprintSort, toggleSprintSort),
+                        renderSortHeader('actualEnd', '实际完成', sprintSort, toggleSprintSort),
+                        renderSortHeader('stories', '需求关闭', sprintSort, toggleSprintSort),
+                        renderSortHeader('tasks', '任务完成', sprintSort, toggleSprintSort),
+                        renderSortHeader('bugs', '待解决 / 待验证', sprintSort, toggleSprintSort),
+                        renderSortHeader('risk', '交付状态', sprintSort, toggleSprintSort),
+                        h('th', { scope: 'col' }, t('操作'))
+                      )
+                    : h('tr', null,
+                        renderSortHeader('name', '冲刺 / 项目', sprintSort, toggleSprintSort),
+                        renderSortHeader('status', '状态', sprintSort, toggleSprintSort),
+                        renderSortHeader('end', '计划截止', sprintSort, toggleSprintSort),
+                        renderSortHeader('stories', '需求关闭', sprintSort, toggleSprintSort),
+                        renderSortHeader('tasks', '任务完成', sprintSort, toggleSprintSort),
+                        renderSortHeader('bugs', '待解决 / 待验证', sprintSort, toggleSprintSort),
+                        renderSortHeader('risk', '风险', sprintSort, toggleSprintSort),
+                        h('th', { scope: 'col' }, t('操作'))
+                      )
                 ),
                 h('tbody', null,
                   ...filteredSprints.map(s => {
-                    const isDel = delayed(s);
-                    const daysLeft = diffDays(s.end, today);
                     const activeBugs = s.bugs ? s.bugs.filter(b => b.status === 'active').length : null;
                     const resolvedBugs = s.bugs ? s.bugs.filter(b => b.status === 'resolved').length : null;
                     const leafTasks = tasks(s.tasks);
+
+                    if (isClosedTab) {
+                      const planEnd = normalizeDate(s.end);
+                      const actualEnd = sprintActualEnd(s);
+                      const hasRealEnd = Boolean(normalizeDate(s.realEnd));
+                      const overdue = closedOverdueDays(s);
+                      const isOverdue = overdue !== null && overdue > 0;
+                      const closeTip = s.closedDate && !String(s.closedDate).startsWith('0000') ? '关闭时间：' + s.closedDate : '';
+
+                      return h('tr', { key: s.id, className: isOverdue ? 'is-overdue-row' : undefined },
+                        h('th', { scope: 'row' },
+                          h('div', { className: 'title-row' },
+                            isOverdue && h('span', { className: 'pill overdue-tag' }, t('逾期')),
+                            h('a', {
+                              className: 'item-title',
+                              href: 'http://pm.kuaishang.cn/zentao/execution-view-' + s.id + '.html',
+                              target: '_blank',
+                              rel: 'noopener noreferrer'
+                            }, s.name)
+                          ),
+                          h('div', { className: 'cell-sub' },
+                            h('span', null, s.projectName),
+                            s.PM && h('span', null, '· PM ' + s.PM)
+                          )
+                        ),
+                        h('td', null,
+                          h('span', { className: 'due-date' }, planEnd || '—')
+                        ),
+                        h('td', { title: closeTip || undefined },
+                          h('div', { className: 'due-wrap' },
+                            h('span', { className: 'due-date' + (isOverdue ? ' is-overdue' : '') }, actualEnd || '—'),
+                            isOverdue
+                              ? h('span', { className: 'due-hint is-delayed' }, `超计划 ${overdue} 天`)
+                              : overdue === 0
+                                ? h('span', { className: 'due-hint is-ontime' }, '按期')
+                                : overdue !== null && overdue < 0
+                                  ? h('span', { className: 'due-hint is-ontime' }, `提前 ${Math.abs(overdue)} 天`)
+                                  : (!hasRealEnd && actualEnd && h('span', { className: 'due-hint' }, '取关闭日期'))
+                          )
+                        ),
+                        h('td', null, progress(s.stories, b => b.status === 'closed', '暂无需求')),
+                        h('td', null, progress(leafTasks, b => ['done', 'closed'].includes(b.status), '暂无任务')),
+                        h('td', null,
+                          activeBugs === null
+                            ? h('span', { className: 'empty-metric-tag' }, t('未评估'))
+                            : h('button', {
+                                type: 'button',
+                                className: 'bug-split-btn',
+                                title: '查看该冲刺的缺陷明细',
+                                onClick: () => openSprintDetail(s, 'bugs')
+                              },
+                                (activeBugs === 0 && resolvedBugs === 0)
+                                  ? h('span', { className: 'split-num zero' }, '0 缺陷')
+                                  : h(React.Fragment, null,
+                                      h('span', { className: 'split-num active' }, '待解 ' + activeBugs),
+                                      h('span', { className: 'split-sep' }, '/'),
+                                      h('span', { className: 'split-num resolved' }, '待验 ' + resolvedBugs)
+                                    )
+                              )
+                        ),
+                        h('td', null,
+                          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' } },
+                            isOverdue && h('span', { className: 'pill overdue' }, h(Glyph, { kind: 'risk', size: 11 }), `逾期 ${overdue} 天`),
+                            s.warnings?.length
+                              ? h('div', { style: { color: 'var(--zq-danger-text)', fontSize: 11.5 } }, s.warnings.join('；'))
+                              : (!isOverdue && (
+                                  overdue === null
+                                    ? h('span', { className: 'pill' }, t('未记录'))
+                                    : h('span', { className: 'pill ontrack' },
+                                        h('i', { className: 'pill-dot', 'aria-hidden': 'true' }),
+                                        t(overdue < 0 ? '提前完成' : '按期完成')
+                                      )
+                                ))
+                          )
+                        ),
+                        h('td', null,
+                          h('div', { className: 'row-actions' },
+                            h('button', {
+                              type: 'button',
+                              className: 'btn btn-soft',
+                              onClick: () => openSprintDetail(s, 'bugs'),
+                              'aria-label': t('详情') + ' ' + s.name
+                            }, t('详情'))
+                          )
+                        )
+                      );
+                    }
+
+                    const isDel = delayed(s);
+                    const daysLeft = diffDays(s.end, today);
 
                     return h('tr', { key: s.id },
                       h('th', { scope: 'row' },
@@ -2568,14 +2796,19 @@ window.__ModuleLoader__.load({
                 )
               )
             ),
-            !busy && !sprints.length && h('div', { className: 'empty-box' }, t('暂无未关闭冲刺')),
-            !busy && sprints.length > 0 && !filteredSprints.length && h('div', { className: 'empty-box' },
+            !busy && !activeSprintSource.length && h('div', { className: 'empty-box' }, t(isClosedTab ? '近30天暂无已关闭冲刺' : '暂无未关闭冲刺')),
+            !busy && activeSprintSource.length > 0 && !filteredSprints.length && h('div', { className: 'empty-box' },
               h('span', null, t('当前筛选无匹配冲刺')),
               h('button', {
                 type: 'button',
                 className: 'btn btn-soft',
-                onClick: () => { setSprintFilter('all'); setSprintQuery(''); }
+                onClick: () => {
+                  setSprintQuery('');
+                  setClosedOnlyOverdue(false);
+                  if (!isClosedTab) setSprintFilter('all');
+                }
               }, t('重置筛选'))
+            )
             )
           ),
 
@@ -2889,6 +3122,9 @@ window.__ModuleLoader__.load({
       },
         selectedSprint && (() => {
           const s = selectedSprint;
+          const isClosedSprint = s.status === 'closed';
+          const closedOverdue = isClosedSprint ? closedOverdueDays(s) : null;
+          const actualEnd = isClosedSprint ? sprintActualEnd(s) : '';
           const leafTasks = tasks(s.tasks) || [];
           const sprintStories = s.stories || [];
           const rawSprintBugs = (s.bugs || []).map(b => ({
@@ -2906,11 +3142,14 @@ window.__ModuleLoader__.load({
                 h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
                   h('h2', { id: 'zq-detail-dialog-title', className: 'zq-dialog-title' }, s.name),
                   h('span', { className: 'pill ' + s.status }, h('i', { className: 'pill-dot', 'aria-hidden': 'true' }), status[s.status] || s.status),
-                  delayed(s) && h('span', { className: 'pill delayed' }, h('i', { className: 'pill-dot', 'aria-hidden': 'true' }), t('延期'))
+                  isClosedSprint
+                    ? (closedOverdue !== null && closedOverdue > 0 && h('span', { className: 'pill overdue' }, h(Glyph, { kind: 'risk', size: 11 }), `逾期 ${closedOverdue} 天`))
+                    : (delayed(s) && h('span', { className: 'pill delayed' }, h('i', { className: 'pill-dot', 'aria-hidden': 'true' }), t('延期')))
                 ),
                 h('div', { className: 'zq-dialog-sub' },
                   h('span', null, s.projectName),
                   h('span', null, '· ' + (s.begin || '—') + ' ~ ' + (s.end === '0000-00-00' ? '—' : s.end || '—')),
+                  isClosedSprint && actualEnd && h('span', null, '· 实际完成 ' + actualEnd),
                   s.PM && h('span', null, '· PM ' + s.PM),
                   s.QD && h('span', null, '· QA ' + s.QD)
                 )

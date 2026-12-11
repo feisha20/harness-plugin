@@ -23,7 +23,7 @@ export async function read(resource, scope, id) {
 export const pick = (items, fields) => items.map(x => Object.fromEntries(fields.map(k => [k, x[k] ?? ''])));
 export const fields = {
   catalog: ['id','name','status'],
-  executions: ['id','name','status','begin','end','progress','PM','QD','product'],
+  executions: ['id','name','status','begin','end','realEnd','closedDate','progress','PM','QD','product'],
   bugs: ['id','title','status','pri','severity','assignedTo','responsible','openedBy','openedDate','lastEditedDate','resolvedDate','closedDate','deadline','onlineIssue','execution','product'],
   stories: ['id','title','status','stage','pri'],
   tasks: ['id','name','status','type','assignedTo','deadline','left','consumed','parent','isParent']
